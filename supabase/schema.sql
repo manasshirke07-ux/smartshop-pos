@@ -62,9 +62,12 @@ CREATE INDEX IF NOT EXISTS idx_transaction_items_transaction_id
 CREATE INDEX IF NOT EXISTS idx_transaction_items_category
   ON public.transaction_items (category);
 
--- 4. Row Level Security (RLS)
+-- 4. Table Grants & Row Level Security (RLS)
 -- Note: This POS app uses an in-app PIN lock screen (2004) and syncs via the
--- project anon key across the shop's laptop and Android device.
+-- project publishable/anon key across the shop's laptop and Android device.
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.transactions, public.transaction_items TO anon, authenticated;
+
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transaction_items ENABLE ROW LEVEL SECURITY;
 

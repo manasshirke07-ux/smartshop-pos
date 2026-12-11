@@ -11,12 +11,13 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { configuredSupabaseUrl, isSupabaseConfigured } from '../lib/supabase';
 import { SyncStatus, TransactionRecord } from '../types/pos';
 import { exportTransactionsToCsv } from '../utils/csvExport';
 
 interface SettingsViewProps {
   syncStatus: SyncStatus;
+  syncError: string | null;
   transactions: TransactionRecord[];
   onManualSync: () => Promise<void>;
   onLoadDemoData: () => Promise<void>;
@@ -28,6 +29,7 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   syncStatus,
+  syncError,
   transactions,
   onManualSync,
   onLoadDemoData,
@@ -100,6 +102,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           )}
         </div>
+
+        {isSupabaseConfigured && configuredSupabaseUrl && (
+          <p className="text-[11px] font-mono text-slate-400 break-all">
+            Endpoint: {configuredSupabaseUrl}
+          </p>
+        )}
+
+        {syncError && (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 space-y-1">
+            <p className="font-bold">Last Cloud Sync Error:</p>
+            <p className="font-mono break-all">{syncError}</p>
+          </div>
+        )}
 
         {!isSupabaseConfigured && (
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600 space-y-1.5">

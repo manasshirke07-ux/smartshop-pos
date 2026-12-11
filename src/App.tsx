@@ -35,6 +35,7 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
     isSupabaseConfigured ? 'supabase-syncing' : 'local-only'
   );
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [deferredInstallPrompt, setDeferredInstallPrompt] =
@@ -51,20 +52,29 @@ export function App() {
     []
   );
 
-  const loadTransactions = useCallback(async () => {
-    if (isSupabaseConfigured) {
-      setSyncStatus('supabase-syncing');
-    }
-    const result = await fetchTransactions();
-    setTransactions(result.transactions);
-    if (!isSupabaseConfigured) {
-      setSyncStatus('local-only');
-    } else if (result.error) {
-      setSyncStatus('supabase-error');
-    } else {
-      setSyncStatus('supabase-live');
-    }
-  }, []);
+  const loadTransactions = useCallback(
+    async (notifyOnError = false) => {
+      if (isSupabaseConfigured) {
+        setSyncStatus('supabase-syncing');
+      }
+      const result = await fetchTransactions();
+      setTransactions(result.transactions);
+      if (!isSupabaseConfigured) {
+        setSyncStatus('local-only');
+        setSyncError(null);
+      } else if (result.error) {
+        setSyncStatus('supabase-error');
+        setSyncError(result.error);
+        if (notifyOnError) {
+          showToast('error', 'Supabase Sync Error', result.error);
+        }
+      } else {
+        setSyncStatus('supabase-live');
+        setSyncError(null);
+      }
+    },
+    [showToast]
+  );
 
   // Load initial data + subscribe to Supabase Realtime updates
   useEffect(() => {
@@ -142,15 +152,21 @@ export function App() {
 
       if (isSupabaseConfigured && !result.syncedToCloud) {
         setSyncStatus('supabase-error');
+        setSyncError(result.error ?? 'Unable to sync with Supabase');
         showToast(
           'info',
           'Saved Locally (Cloud Sync Pending)',
-          `${formatINR(result.transaction.totalAmount)} recorded at ${formatISTDateTime(
-            result.transaction.createdAt
-          )}`
+          result.error
+            ? `${formatINR(result.transaction.totalAmount)} saved locally — ${result.error}`
+            : `${formatINR(result.transaction.totalAmount)} recorded at ${formatISTDateTime(
+                result.transaction.createdAt
+              )}`
         );
       } else {
-        if (isSupabaseConfigured) setSyncStatus('supabase-live');
+        if (isSupabaseConfigured) {
+          setSyncStatus('supabase-live');
+          setSyncError(null);
+        }
         showToast(
           'success',
           'Transaction Completed!',
@@ -202,7 +218,7 @@ export function App() {
         onSelectTab={setActiveTab}
         onLockApp={() => setIsUnlocked(false)}
         syncStatus={syncStatus}
-        onManualSync={loadTransactions}
+        onManualSync={() => loadTransactions(true)}
         cartCount={cart.length}
         todayRevenue={todayStats.revenue}
         todayProfit={todayStats.profit}
@@ -233,8 +249,9 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsView
             syncStatus={syncStatus}
+            syncError={syncError}
             transactions={transactions}
-            onManualSync={loadTransactions}
+            onManualSync={() => loadTransactions(true)}
             onLoadDemoData={handleLoadDemoData}
             onClearLocalData={handleClearLocalData}
             onLockApp={() => setIsUnlocked(false)}
