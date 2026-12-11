@@ -45,26 +45,30 @@ interface SupabaseItemRow {
 }
 
 function mapSupabaseRow(row: SupabaseTransactionRow): TransactionRecord {
-  const items: TransactionItemRecord[] = (row.transaction_items ?? []).map((item) => ({
-    id: item.id,
-    transactionId: item.transaction_id,
-    createdAt: item.created_at,
-    category: item.category,
-    subCategory: item.sub_category ?? undefined,
-    operator: (item.operator as TransactionItemRecord['operator']) ?? undefined,
-    oldOperator: (item.old_operator as TransactionItemRecord['oldOperator']) ?? undefined,
-    newOperator: (item.new_operator as TransactionItemRecord['newOperator']) ?? undefined,
-    productName: item.product_name ?? undefined,
-    bankName: (item.bank_name as TransactionItemRecord['bankName']) ?? undefined,
-    aepsType: (item.aeps_type as TransactionItemRecord['aepsType']) ?? undefined,
-    moneyTransferIncluded: item.money_transfer_included ?? undefined,
-    atmCard: (item.atm_card as TransactionItemRecord['atmCard']) ?? undefined,
-    transferType: (item.transfer_type as TransactionItemRecord['transferType']) ?? undefined,
-    detailsLabel: item.details_label,
-    amount: Number(item.amount) || 0,
-    profit: Number(item.profit) || 0,
-    paymentMode: item.payment_mode,
-  }));
+  const items: TransactionItemRecord[] = (row.transaction_items ?? []).map((item) => {
+    const isSimOrRecharge = item.category === 'Recharge' || item.category === 'New SIM';
+    return {
+      id: item.id,
+      transactionId: item.transaction_id,
+      createdAt: item.created_at,
+      category: item.category,
+      subCategory: isSimOrRecharge ? undefined : (item.sub_category ?? undefined),
+      mobileNumber: isSimOrRecharge ? (item.sub_category ?? undefined) : undefined,
+      operator: (item.operator as TransactionItemRecord['operator']) ?? undefined,
+      oldOperator: (item.old_operator as TransactionItemRecord['oldOperator']) ?? undefined,
+      newOperator: (item.new_operator as TransactionItemRecord['newOperator']) ?? undefined,
+      productName: item.product_name ?? undefined,
+      bankName: (item.bank_name as TransactionItemRecord['bankName']) ?? undefined,
+      aepsType: (item.aeps_type as TransactionItemRecord['aepsType']) ?? undefined,
+      moneyTransferIncluded: item.money_transfer_included ?? undefined,
+      atmCard: (item.atm_card as TransactionItemRecord['atmCard']) ?? undefined,
+      transferType: (item.transfer_type as TransactionItemRecord['transferType']) ?? undefined,
+      detailsLabel: item.details_label,
+      amount: Number(item.amount) || 0,
+      profit: Number(item.profit) || 0,
+      paymentMode: item.payment_mode,
+    };
+  });
 
   return {
     id: row.id,
@@ -264,7 +268,7 @@ export async function createTransaction(
     transaction_id: newTx.id,
     created_at: item.createdAt,
     category: item.category,
-    sub_category: item.subCategory ?? null,
+    sub_category: item.subCategory ?? item.mobileNumber ?? null,
     operator: item.operator ?? null,
     old_operator: item.oldOperator ?? null,
     new_operator: item.newOperator ?? null,

@@ -24,6 +24,7 @@ export interface CartItem {
   operator?: Operator;
   oldOperator?: Operator;
   newOperator?: Operator;
+  mobileNumber?: string;
   productName?: string;
   bankName?: BankName;
   aepsType?: AepsType;

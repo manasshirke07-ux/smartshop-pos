@@ -95,11 +95,12 @@ export function calculateAepsExtraCharge(amount: number): number {
  * Builds a concise human-readable details label for a cart/transaction item.
  */
 export function buildItemDetailsLabel(draft: Omit<CartItem, 'id' | 'detailsLabel'>): string {
+  const mobSuffix = draft.mobileNumber?.trim() ? ` • ${draft.mobileNumber.trim()}` : '';
   switch (draft.category) {
     case 'Recharge':
-      return `${draft.operator ?? ''} Recharge`.trim();
+      return `${draft.operator ?? ''} Recharge${mobSuffix}`.trim();
     case 'New SIM':
-      return `${draft.operator ?? ''} New SIM`.trim();
+      return `${draft.operator ?? ''} New SIM${mobSuffix}`.trim();
     case 'Simax':
       return `${draft.operator ?? ''} Simax`.trim();
     case 'Port SIM Card':

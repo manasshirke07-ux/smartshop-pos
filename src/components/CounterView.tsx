@@ -93,6 +93,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const [operator, setOperator] = useState<Operator | null>(null);
   const [oldOperator, setOldOperator] = useState<Operator | null>(null);
   const [newOperator, setNewOperator] = useState<Operator | null>(null);
+  const [mobileNumber, setMobileNumber] = useState<string>('');
   const [billSubCategory] = useState<string>('LightBill');
   const [productName, setProductName] = useState<string>('');
 
@@ -122,6 +123,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setOperator(null);
     setOldOperator(null);
     setNewOperator(null);
+    setMobileNumber('');
     setProductName('');
     setAepsType(null);
     setMoneyTransferIncluded(null);
@@ -141,6 +143,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setOperator(null);
     setOldOperator(null);
     setNewOperator(null);
+    setMobileNumber('');
     setProductName('');
     setAepsType(null);
     setMoneyTransferIncluded(null);
@@ -200,6 +203,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
         return;
       }
       draft.operator = operator;
+      if ((category === 'Recharge' || category === 'New SIM') && mobileNumber.trim()) {
+        draft.mobileNumber = mobileNumber.trim();
+      }
     } else if (category === 'Port SIM Card') {
       if (!oldOperator || !newOperator) {
         setFormError('Please select both Old SIM and New SIM operators.');
@@ -365,31 +371,65 @@ export const CounterView: React.FC<CounterViewProps> = ({
             {/* Step 2: Dynamic Sub-Options */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4">
               {(category === 'Recharge' || category === 'New SIM' || category === 'Simax') && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                    Select Operator ({category})
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {OPERATORS.map((op) => {
-                      const active = operator === op;
-                      return (
-                        <button
-                          key={op}
-                          type="button"
-                          onClick={() => {
-                            setOperator(op);
-                            setFormError('');
-                          }}
-                          className={`py-3 px-4 rounded-xl border-2 font-bold text-sm transition-all min-h-[48px] flex items-center justify-center gap-1.5 ${
-                            active ? OPERATOR_ACTIVE[op] : OPERATOR_STYLES[op]
-                          }`}
-                        >
-                          {active && <Check className="w-4 h-4" />}
-                          {op}
-                        </button>
-                      );
-                    })}
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                      Select Operator ({category})
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {OPERATORS.map((op) => {
+                        const active = operator === op;
+                        return (
+                          <button
+                            key={op}
+                            type="button"
+                            onClick={() => {
+                              setOperator(op);
+                              setFormError('');
+                            }}
+                            className={`py-3 px-4 rounded-xl border-2 font-bold text-sm transition-all min-h-[48px] flex items-center justify-center gap-1.5 ${
+                              active ? OPERATOR_ACTIVE[op] : OPERATOR_STYLES[op]
+                            }`}
+                          >
+                            {active && <Check className="w-4 h-4" />}
+                            {op}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  {(category === 'Recharge' || category === 'New SIM') && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="mobile-number-input"
+                          className="block text-xs font-bold uppercase tracking-wider text-slate-600"
+                        >
+                          Mobile Number{' '}
+                          <span className="font-normal text-slate-400">(Optional)</span>
+                        </label>
+                        {mobileNumber && (
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            {mobileNumber.length}/10 digits
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="mobile-number-input"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={12}
+                        value={mobileNumber}
+                        onChange={(e) => {
+                          setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 12));
+                          setFormError('');
+                        }}
+                        placeholder="Enter 10-digit mobile number"
+                        className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-base font-bold tracking-wide text-slate-900"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

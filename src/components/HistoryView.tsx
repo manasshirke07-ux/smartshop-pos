@@ -81,6 +81,7 @@ function itemMatchesSearch(item: TransactionItemRecord, query: string): boolean 
     item.operator,
     item.oldOperator,
     item.newOperator,
+    item.mobileNumber,
     item.productName,
     item.bankName,
     item.aepsType,
