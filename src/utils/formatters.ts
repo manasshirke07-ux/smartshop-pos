@@ -83,6 +83,15 @@ export function getISTDateKey(input: Date | string): string {
 }
 
 /**
+ * Calculates AEPS extra service charge: ₹10 per ₹1,000 slab (0–1000 => ₹10, 1001–2000 => ₹20, 2500 => ₹30).
+ */
+export function calculateAepsExtraCharge(amount: number): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const roundedPaise = Math.round(amount * 100);
+  return Math.ceil(roundedPaise / 100000) * 10;
+}
+
+/**
  * Builds a concise human-readable details label for a cart/transaction item.
  */
 export function buildItemDetailsLabel(draft: Omit<CartItem, 'id' | 'detailsLabel'>): string {
@@ -101,11 +110,13 @@ export function buildItemDetailsLabel(draft: Omit<CartItem, 'id' | 'detailsLabel
       return draft.productName?.trim() || 'Product';
     case 'Bank Services': {
       if (draft.subCategory === 'AEPS') {
+        const chargeNote =
+          draft.extraCharge && draft.extraCharge > 0 ? ` (+₹${draft.extraCharge} charge)` : '';
         if (draft.aepsType === 'Withdrawal') {
           const mt = draft.moneyTransferIncluded ? 'Yes' : 'No';
-          return `AEPS Withdrawal (MT: ${mt})`;
+          return `AEPS Withdrawal (MT: ${mt})${chargeNote}`;
         }
-        return 'AEPS Deposit';
+        return `AEPS Deposit${chargeNote}`;
       }
       if (draft.subCategory === 'New Account Opening') {
         return `New A/C: ${draft.bankName ?? ''} (${draft.atmCard ?? ''})`.trim();

@@ -11,6 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import { CartItem } from '../types/pos';
+import {
+  calculateCartSettlement,
+  isAepsWithdrawalItem,
+} from '../services/transactionService';
 import { formatINR } from '../utils/formatters';
 
 interface CustomerCartProps {
@@ -32,14 +36,15 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
 }) => {
   const [customerGivenInput, setCustomerGivenInput] = useState<string>('');
 
-  const grandTotal = cart.reduce((sum, item) => sum + item.amount, 0);
-  const onlineTotal = cart
-    .filter((i) => i.paymentMode === 'Online')
-    .reduce((sum, item) => sum + item.amount, 0);
-  const offlineTotal = cart
-    .filter((i) => i.paymentMode === 'Offline')
-    .reduce((sum, item) => sum + item.amount, 0);
-  const totalProfit = cart.reduce((sum, item) => sum + item.profit, 0);
+  const {
+    totalAmount,
+    onlineTotal,
+    offlineTotal,
+    totalProfit,
+    withdrawalReturnTotal,
+    payableTotal,
+    netBalance,
+  } = calculateCartSettlement(cart);
 
   // Reset customer given when cart becomes empty
   useEffect(() => {
@@ -50,8 +55,8 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
 
   const parsedGiven = customerGivenInput.trim() === '' ? 0 : parseFloat(customerGivenInput);
   const validGiven = Number.isFinite(parsedGiven) && parsedGiven >= 0 ? parsedGiven : 0;
-  const difference = validGiven - grandTotal;
-  const isSufficient = cart.length > 0 && validGiven >= grandTotal;
+  const difference = Math.round((validGiven - netBalance) * 100) / 100;
+  const isSufficient = cart.length > 0 && validGiven >= netBalance;
 
   const handleQuickAddChip = (amount: number) => {
     const next = validGiven + amount;
@@ -59,8 +64,8 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
   };
 
   const handleExactAmount = () => {
-    if (grandTotal <= 0) return;
-    setCustomerGivenInput(String(grandTotal));
+    if (netBalance <= 0) return;
+    setCustomerGivenInput(String(netBalance));
   };
 
   const handleSubmitComplete = async () => {
@@ -107,54 +112,72 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-            {cart.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 animate-pop"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[11px] font-bold">
-                      {item.category}
-                    </span>
+            {cart.map((item) => {
+              const isWithdrawal = isAepsWithdrawalItem(item);
+              return (
+                <div
+                  key={item.id}
+                  className={`flex items-center justify-between gap-3 p-3 rounded-2xl border animate-pop ${
+                    isWithdrawal
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                        {item.category}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${
+                          item.paymentMode === 'Online'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {item.paymentMode === 'Online' ? (
+                          <Wifi className="w-3 h-3" />
+                        ) : (
+                          <Banknote className="w-3 h-3" />
+                        )}
+                        {item.paymentMode}
+                      </span>
+                      {isWithdrawal && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
+                          Return to Customer
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 mt-1 truncate">
+                      {item.detailsLabel}
+                    </p>
+                    <p className="text-[11px] text-emerald-600 font-semibold">
+                      {isWithdrawal && item.extraCharge
+                        ? `Charge: +${formatINR(item.extraCharge)} • Profit: ${formatINR(item.profit)}`
+                        : `Profit: ${formatINR(item.profit)}`}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${
-                        item.paymentMode === 'Online'
-                          ? 'bg-sky-100 text-sky-800'
-                          : 'bg-amber-100 text-amber-800'
+                      className={`text-base font-extrabold ${
+                        isWithdrawal ? 'text-emerald-700' : 'text-slate-900'
                       }`}
                     >
-                      {item.paymentMode === 'Online' ? (
-                        <Wifi className="w-3 h-3" />
-                      ) : (
-                        <Banknote className="w-3 h-3" />
-                      )}
-                      {item.paymentMode}
+                      {isWithdrawal ? `−${formatINR(item.amount)}` : formatINR(item.amount)}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveItem(item.id)}
+                      aria-label={`Remove ${item.detailsLabel}`}
+                      className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 text-slate-400 flex items-center justify-center transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                  <p className="text-sm font-bold text-slate-900 mt-1 truncate">
-                    {item.detailsLabel}
-                  </p>
-                  <p className="text-[11px] text-emerald-600 font-semibold">
-                    Profit: {formatINR(item.profit)}
-                  </p>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-base font-extrabold text-slate-900">
-                    {formatINR(item.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveItem(item.id)}
-                    aria-label={`Remove ${item.detailsLabel}`}
-                    className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 text-slate-400 flex items-center justify-center transition-colors"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -176,10 +199,39 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
             <span>Estimated Profit</span>
             <span className="font-bold text-emerald-400">{formatINR(totalProfit)}</span>
           </div>
-          <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-200">Grand Total</span>
-            <span className="text-2xl font-extrabold tracking-tight">{formatINR(grandTotal)}</span>
-          </div>
+          {withdrawalReturnTotal > 0 ? (
+            <>
+              <div className="flex items-center justify-between text-xs text-slate-300 pt-1 border-t border-slate-800/70">
+                <span>AEPS Withdrawal Return</span>
+                <span className="font-bold text-emerald-300">
+                  −{formatINR(withdrawalReturnTotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span>Charges &amp; Other Services</span>
+                <span className="font-bold text-white">+{formatINR(payableTotal)}</span>
+              </div>
+              <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-200">
+                  {netBalance <= 0 ? 'Net Return to Customer' : 'Net Payable by Customer'}
+                </span>
+                <span
+                  className={`text-2xl font-extrabold tracking-tight ${
+                    netBalance <= 0 ? 'text-emerald-400' : 'text-white'
+                  }`}
+                >
+                  {formatINR(Math.abs(netBalance))}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-200">Grand Total</span>
+              <span className="text-2xl font-extrabold tracking-tight">
+                {formatINR(totalAmount)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Customer Amount & Change Calculator */}
@@ -215,7 +267,11 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
               disabled={cart.length === 0}
               value={customerGivenInput}
               onChange={(e) => setCustomerGivenInput(e.target.value)}
-              placeholder="Enter cash / amount received"
+              placeholder={
+                netBalance <= 0 && cart.length > 0
+                  ? 'Optional extra cash received (₹0 needed)'
+                  : 'Enter cash / amount received'
+              }
               className="w-full pl-9 pr-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-lg font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
             />
           </div>
@@ -235,7 +291,7 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
             ))}
             <button
               type="button"
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || netBalance <= 0}
               onClick={handleExactAmount}
               className="ml-auto px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-xs transition-colors disabled:opacity-40"
             >

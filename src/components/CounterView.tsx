@@ -28,7 +28,13 @@ import {
   ServiceCategory,
   TransferType,
 } from '../types/pos';
-import { buildItemDetailsLabel, formatINR, generateUuid } from '../utils/formatters';
+import {
+  buildItemDetailsLabel,
+  calculateAepsExtraCharge,
+  formatINR,
+  generateUuid,
+} from '../utils/formatters';
+import { calculateCartSettlement } from '../services/transactionService';
 import { CustomerCart } from './CustomerCart';
 
 interface CounterViewProps {
@@ -101,8 +107,16 @@ export const CounterView: React.FC<CounterViewProps> = ({
   // Per-item common fields
   const [amountInput, setAmountInput] = useState<string>('');
   const [profitInput, setProfitInput] = useState<string>('');
+  const [profitManuallyEdited, setProfitManuallyEdited] = useState<boolean>(false);
   const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null);
   const [formError, setFormError] = useState<string>('');
+
+  const isAepsActive = category === 'Bank Services' && bankSubCategory === 'AEPS';
+  const parsedAmountPreview = parseFloat(amountInput);
+  const aepsExtraCharge =
+    isAepsActive && Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
+      ? calculateAepsExtraCharge(parsedAmountPreview)
+      : 0;
 
   const resetFormFields = () => {
     setOperator(null);
@@ -116,6 +130,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setTransferType(null);
     setAmountInput('');
     setProfitInput('');
+    setProfitManuallyEdited(false);
     setPaymentMode(null);
     setFormError('');
   };
@@ -132,6 +147,14 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setBankName(null);
     setAtmCard(null);
     setTransferType(null);
+    setProfitManuallyEdited(false);
+    if (next === 'Bank Services' && bankSubCategory === 'AEPS') {
+      const num = parseFloat(amountInput);
+      const charge = Number.isFinite(num) && num > 0 ? calculateAepsExtraCharge(num) : 0;
+      setProfitInput(charge > 0 ? String(charge) : '');
+    } else {
+      setProfitInput('');
+    }
   };
 
   const handleSelectOldOperator = (op: Operator) => {
@@ -152,7 +175,8 @@ export const CounterView: React.FC<CounterViewProps> = ({
       return;
     }
 
-    const parsedProfit = profitInput.trim() === '' ? 0 : parseFloat(profitInput);
+    const parsedProfit =
+      profitInput.trim() === '' ? (isAepsActive ? aepsExtraCharge : 0) : parseFloat(profitInput);
     if (!Number.isFinite(parsedProfit) || parsedProfit < 0) {
       setFormError('Profit / Commission (₹) cannot be negative.');
       return;
@@ -205,6 +229,10 @@ export const CounterView: React.FC<CounterViewProps> = ({
           return;
         }
         draft.aepsType = aepsType;
+        draft.extraCharge = aepsExtraCharge;
+        if (aepsType === 'Deposit') {
+          draft.amount = Math.round((parsedAmount + aepsExtraCharge) * 100) / 100;
+        }
         if (aepsType === 'Withdrawal') {
           if (moneyTransferIncluded === null) {
             setFormError('Please select Yes or No for "Money Transfer?".');
@@ -242,7 +270,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     resetFormFields();
   };
 
-  const cartTotal = cart.reduce((sum, i) => sum + i.amount, 0);
+  const { netBalance: cartNetBalance } = calculateCartSettlement(cart);
 
   return (
     <div className="space-y-4">
@@ -483,6 +511,17 @@ export const CounterView: React.FC<CounterViewProps> = ({
                               setBankName(null);
                               setAtmCard(null);
                               setTransferType(null);
+                              setProfitManuallyEdited(false);
+                              if (sub === 'AEPS') {
+                                const num = parseFloat(amountInput);
+                                const charge =
+                                  Number.isFinite(num) && num > 0
+                                    ? calculateAepsExtraCharge(num)
+                                    : 0;
+                                setProfitInput(charge > 0 ? String(charge) : '');
+                              } else {
+                                setProfitInput('');
+                              }
                               setFormError('');
                             }}
                             className={`py-2.5 px-3 rounded-xl border text-xs sm:text-sm font-bold transition-all min-h-[44px] ${
@@ -681,8 +720,15 @@ export const CounterView: React.FC<CounterViewProps> = ({
                     min="0"
                     value={amountInput}
                     onChange={(e) => {
-                      setAmountInput(e.target.value);
+                      const val = e.target.value;
+                      setAmountInput(val);
                       setFormError('');
+                      if (isAepsActive && !profitManuallyEdited) {
+                        const num = parseFloat(val);
+                        const charge =
+                          Number.isFinite(num) && num > 0 ? calculateAepsExtraCharge(num) : 0;
+                        setProfitInput(charge > 0 ? String(charge) : '');
+                      }
                     }}
                     placeholder="0.00"
                     className="w-full pl-9 pr-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-lg font-bold text-slate-900"
@@ -696,7 +742,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
                   className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                 >
                   Profit / Commission (₹){' '}
-                  <span className="font-normal text-slate-400">(Optional)</span>
+                  <span className="font-normal text-slate-400">
+                    {isAepsActive ? '(Auto AEPS charge)' : '(Optional)'}
+                  </span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-emerald-500 text-lg">
@@ -710,7 +758,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
                     min="0"
                     value={profitInput}
                     onChange={(e) => {
-                      setProfitInput(e.target.value);
+                      const val = e.target.value;
+                      setProfitInput(val);
+                      setProfitManuallyEdited(val.trim() !== '');
                       setFormError('');
                     }}
                     placeholder="0"
@@ -719,6 +769,36 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 </div>
               </div>
             </div>
+
+            {isAepsActive && (
+              <div className="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs space-y-1 animate-pop">
+                <div className="flex items-center justify-between font-bold text-indigo-900">
+                  <span>AEPS Extra Charge (₹10 per ₹1,000 slab)</span>
+                  <span className="text-sm font-extrabold text-indigo-700">
+                    +{formatINR(aepsExtraCharge)}
+                  </span>
+                </div>
+                {aepsExtraCharge > 0 && aepsType === 'Withdrawal' && (
+                  <p className="text-emerald-800 font-semibold">
+                    Withdrawal {formatINR(parsedAmountPreview)} must be returned to customer (Net
+                    cash return after {formatINR(aepsExtraCharge)} charge:{' '}
+                    <span className="font-extrabold">
+                      {formatINR(Math.max(0, parsedAmountPreview - aepsExtraCharge))}
+                    </span>
+                    )
+                  </p>
+                )}
+                {aepsExtraCharge > 0 && aepsType === 'Deposit' && (
+                  <p className="text-indigo-800 font-semibold">
+                    Customer pays {formatINR(parsedAmountPreview)} + {formatINR(aepsExtraCharge)}{' '}
+                    charge ={' '}
+                    <span className="font-extrabold">
+                      {formatINR(parsedAmountPreview + aepsExtraCharge)}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Required Payment Mode Toggle */}
             <div>
@@ -803,7 +883,11 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 <p className="text-xs text-slate-300 font-medium">
                   {cart.length} {cart.length === 1 ? 'item' : 'items'} in customer bill
                 </p>
-                <p className="text-base font-extrabold">{formatINR(cartTotal)}</p>
+                <p className="text-base font-extrabold">
+                  {cartNetBalance < 0
+                    ? `Return ${formatINR(Math.abs(cartNetBalance))}`
+                    : formatINR(cartNetBalance)}
+                </p>
               </div>
             </div>
             <span className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">

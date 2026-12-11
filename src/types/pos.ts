@@ -32,6 +32,7 @@ export interface CartItem {
   transferType?: TransferType;
   detailsLabel: string;
   amount: number;
+  extraCharge?: number;
   profit: number;
   paymentMode: PaymentMode;
 }

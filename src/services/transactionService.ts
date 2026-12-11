@@ -99,13 +99,19 @@ export function writeLocalTransactions(transactions: TransactionRecord[]): void 
   }
 }
 
-export function buildTransactionFromCart(
-  cartItems: CartItem[],
-  customerGiven: number
-): TransactionRecord {
-  const nowIso = new Date().toISOString();
-  const txId = generateUuid();
+export function isAepsWithdrawalItem(item: Pick<CartItem, 'category' | 'subCategory' | 'aepsType'>): boolean {
+  return (
+    item.category === 'Bank Services' &&
+    item.subCategory === 'AEPS' &&
+    item.aepsType === 'Withdrawal'
+  );
+}
 
+/**
+ * Computes net balance & cash-to-return across a mixed cart (supporting AEPS Withdrawal payouts).
+ * Positive netBalance = customer owes shopkeeper; Negative netBalance = shopkeeper must return cash to customer.
+ */
+export function calculateCartSettlement(cartItems: CartItem[]) {
   const totalAmount = cartItems.reduce((sum, item) => sum + item.amount, 0);
   const onlineTotal = cartItems
     .filter((i) => i.paymentMode === 'Online')
@@ -114,7 +120,42 @@ export function buildTransactionFromCart(
     .filter((i) => i.paymentMode === 'Offline')
     .reduce((sum, i) => sum + i.amount, 0);
   const totalProfit = cartItems.reduce((sum, item) => sum + item.profit, 0);
-  const amountReturned = Math.max(0, customerGiven - totalAmount);
+
+  let withdrawalReturnTotal = 0;
+  let payableTotal = 0;
+
+  for (const item of cartItems) {
+    if (isAepsWithdrawalItem(item)) {
+      withdrawalReturnTotal += item.amount;
+      payableTotal += item.extraCharge ?? 0;
+    } else {
+      payableTotal += item.amount;
+    }
+  }
+
+  const netBalance = Math.round((payableTotal - withdrawalReturnTotal) * 100) / 100;
+
+  return {
+    totalAmount,
+    onlineTotal,
+    offlineTotal,
+    totalProfit,
+    withdrawalReturnTotal,
+    payableTotal,
+    netBalance,
+  };
+}
+
+export function buildTransactionFromCart(
+  cartItems: CartItem[],
+  customerGiven: number
+): TransactionRecord {
+  const nowIso = new Date().toISOString();
+  const txId = generateUuid();
+
+  const { totalAmount, onlineTotal, offlineTotal, totalProfit, netBalance } =
+    calculateCartSettlement(cartItems);
+  const amountReturned = Math.max(0, Math.round((customerGiven - netBalance) * 100) / 100);
 
   let paymentSummary: 'Online' | 'Offline' | 'Mixed' = 'Offline';
   if (onlineTotal > 0 && offlineTotal > 0) {
