@@ -9,9 +9,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'SmartShop POS & Counter',
-        short_name: 'SmartShop POS',
-        description: 'Fast multi-service Shop Management & Point of Sale with live cloud sync',
+        name: 'Tejas Collection — Shop Counter & POS',
+        short_name: 'Tejas Collection',
+        description: 'Tejas Collection multi-service Shop Management & Point of Sale with live cloud sync',
         theme_color: '#0f172a',
         background_color: '#f8fafc',
         display: 'standalone',

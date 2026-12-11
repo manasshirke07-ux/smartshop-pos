@@ -100,7 +100,7 @@ export function App() {
     await deferredInstallPrompt.prompt();
     const choice = await deferredInstallPrompt.userChoice;
     if (choice.outcome === 'accepted') {
-      showToast('success', 'App Installed', 'SmartShop POS has been added to your device.');
+      showToast('success', 'App Installed', 'Tejas Collection has been added to your device.');
       setDeferredInstallPrompt(null);
     }
   };

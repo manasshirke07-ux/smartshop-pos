@@ -101,7 +101,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Store className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="font-bold text-base tracking-tight leading-tight">SmartShop POS</h1>
+              <h1 className="font-bold text-base tracking-tight leading-tight">Tejas Collection</h1>
               <p className="text-[11px] text-slate-400">Multi-Service Counter</p>
             </div>
           </div>
@@ -184,7 +184,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <Store className="w-4 h-4 text-white" />
           </div>
           <div>
-            <h1 className="font-bold text-sm leading-tight">SmartShop POS</h1>
+            <h1 className="font-bold text-sm leading-tight">Tejas Collection</h1>
             <p className="text-[11px] text-slate-400">
               Today: {formatINR(todayRevenue)} • Profit{' '}
               <span className="text-emerald-400 font-semibold">{formatINR(todayProfit)}</span>

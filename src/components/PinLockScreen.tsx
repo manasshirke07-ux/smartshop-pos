@@ -94,7 +94,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           <Store className="w-7 h-7" />
         </div>
 
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">SmartShop POS</h1>
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Tejas Collection</h1>
         <p className="text-sm text-slate-500 mt-1 flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-indigo-600" />
           Enter 4-digit shop passcode

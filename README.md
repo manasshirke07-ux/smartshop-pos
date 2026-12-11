@@ -1,4 +1,4 @@
-# SmartShop POS — Multi-Service Counter & Analytics PWA
+# Tejas Collection — Multi-Service Counter & Analytics PWA
 
 A production-ready, responsive **Shop Management & Point of Sale (POS)** web application built with **React + Vite + TypeScript + Tailwind CSS + Recharts**, installable as a **Progressive Web App (PWA)** on **Android** and **Laptop (Desktop)**, with live cross-device cloud sync via **Supabase** and instant **Vercel** deployment.
 
@@ -78,4 +78,4 @@ git push -u origin main
 
 1. Open your deployed Vercel URL in **Chrome on Android**.
 2. Tap the **⋮** menu (top-right) and choose **Add to Home screen** / **Install app** (or tap **Install App Now** inside the app's **Settings** page).
-3. Launch **SmartShop POS** from your Android home screen — it opens full-screen like a native app and syncs live with your laptop.
+3. Launch **Tejas Collection** from your Android home screen — it opens full-screen like a native app and syncs live with your laptop.
