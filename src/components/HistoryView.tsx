@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   DatePreset,
+  PRODUCT_CATEGORIES,
   PaymentMode,
   SERVICE_CATEGORIES,
   ServiceCategory,
@@ -49,6 +50,7 @@ const SUB_CATEGORY_OPTIONS = [
   'New Account Opening',
   'Money Transfer',
   'Fino',
+  ...PRODUCT_CATEGORIES,
 ];
 
 function getIstOffsetDateKey(daysAgo: number): string {
@@ -82,6 +84,8 @@ function itemMatchesSearch(item: TransactionItemRecord, query: string): boolean 
     item.oldOperator,
     item.newOperator,
     item.mobileNumber,
+    item.billNumber,
+    item.productCategory,
     item.productName,
     item.bankName,
     item.aepsType,

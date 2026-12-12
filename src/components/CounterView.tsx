@@ -21,9 +21,12 @@ import {
   BankName,
   BankSubCategory,
   CartItem,
+  NEW_ACCOUNT_FEES,
   OPERATORS,
   Operator,
+  PRODUCT_CATEGORIES,
   PaymentMode,
+  ProductCategory,
   SERVICE_CATEGORIES,
   ServiceCategory,
   TransferType,
@@ -34,7 +37,11 @@ import {
   formatINR,
   generateUuid,
 } from '../utils/formatters';
-import { calculateCartSettlement } from '../services/transactionService';
+import {
+  calculateCartSettlement,
+  isAepsWithdrawalItem,
+  isMoneyTransferItem,
+} from '../services/transactionService';
 import { CustomerCart } from './CustomerCart';
 
 interface CounterViewProps {
@@ -95,6 +102,8 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const [newOperator, setNewOperator] = useState<Operator | null>(null);
   const [mobileNumber, setMobileNumber] = useState<string>('');
   const [billSubCategory] = useState<string>('LightBill');
+  const [billNumber, setBillNumber] = useState<string>('');
+  const [productCategory, setProductCategory] = useState<ProductCategory | null>(null);
   const [productName, setProductName] = useState<string>('');
 
   // Bank Services state
@@ -104,6 +113,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const [bankName, setBankName] = useState<BankName | null>(null);
   const [atmCard, setAtmCard] = useState<AtmOption | null>(null);
   const [transferType, setTransferType] = useState<TransferType | null>(null);
+  const [mtRedirectNotice, setMtRedirectNotice] = useState<string>('');
 
   // Per-item common fields
   const [amountInput, setAmountInput] = useState<string>('');
@@ -113,23 +123,38 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const [formError, setFormError] = useState<string>('');
 
   const isAepsActive = category === 'Bank Services' && bankSubCategory === 'AEPS';
+  const isMoneyTransferActive =
+    category === 'Bank Services' && bankSubCategory === 'Money Transfer';
+  const hasSlabCharge = isAepsActive || isMoneyTransferActive;
   const parsedAmountPreview = parseFloat(amountInput);
   const aepsExtraCharge =
-    isAepsActive && Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
+    hasSlabCharge && Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
       ? calculateAepsExtraCharge(parsedAmountPreview)
       : 0;
+
+  // Find unpaired AEPS Withdrawal (MT: Yes) in cart for live Withdrawal - Transfer preview
+  const unpairedWithdrawal = (() => {
+    const mtCount = cart.filter((i) => isMoneyTransferItem(i)).length;
+    const mtWithdrawals = cart.filter(
+      (i) => isAepsWithdrawalItem(i) && i.moneyTransferIncluded
+    );
+    return mtWithdrawals.length > mtCount ? mtWithdrawals[mtCount] : null;
+  })();
 
   const resetFormFields = () => {
     setOperator(null);
     setOldOperator(null);
     setNewOperator(null);
     setMobileNumber('');
+    setBillNumber('');
+    setProductCategory(null);
     setProductName('');
     setAepsType(null);
     setMoneyTransferIncluded(null);
     setBankName(null);
     setAtmCard(null);
     setTransferType(null);
+    setMtRedirectNotice('');
     setAmountInput('');
     setProfitInput('');
     setProfitManuallyEdited(false);
@@ -144,14 +169,20 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setOldOperator(null);
     setNewOperator(null);
     setMobileNumber('');
+    setBillNumber('');
+    setProductCategory(null);
     setProductName('');
     setAepsType(null);
     setMoneyTransferIncluded(null);
     setBankName(null);
     setAtmCard(null);
     setTransferType(null);
+    setMtRedirectNotice('');
     setProfitManuallyEdited(false);
-    if (next === 'Bank Services' && bankSubCategory === 'AEPS') {
+    if (
+      next === 'Bank Services' &&
+      (bankSubCategory === 'AEPS' || bankSubCategory === 'Money Transfer')
+    ) {
       const num = parseFloat(amountInput);
       const charge = Number.isFinite(num) && num > 0 ? calculateAepsExtraCharge(num) : 0;
       setProfitInput(charge > 0 ? String(charge) : '');
@@ -179,7 +210,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     }
 
     const parsedProfit =
-      profitInput.trim() === '' ? (isAepsActive ? aepsExtraCharge : 0) : parseFloat(profitInput);
+      profitInput.trim() === '' ? (hasSlabCharge ? aepsExtraCharge : 0) : parseFloat(profitInput);
     if (!Number.isFinite(parsedProfit) || parsedProfit < 0) {
       setFormError('Profit / Commission (₹) cannot be negative.');
       return;
@@ -196,6 +227,8 @@ export const CounterView: React.FC<CounterViewProps> = ({
       profit: Math.round(parsedProfit * 100) / 100,
       paymentMode,
     };
+
+    let shouldRedirectToMoneyTransfer = false;
 
     if (category === 'Recharge' || category === 'New SIM' || category === 'Simax') {
       if (!operator) {
@@ -219,14 +252,23 @@ export const CounterView: React.FC<CounterViewProps> = ({
       draft.newOperator = newOperator;
       draft.operator = newOperator;
     } else if (category === 'Bill') {
-      draft.subCategory = billSubCategory;
-    } else if (category === 'Product') {
-      const trimmed = productName.trim();
-      if (!trimmed) {
-        setFormError('Please enter the Product Name.');
+      const trimmedBill = billNumber.trim();
+      if (!trimmedBill) {
+        setFormError('Please enter the Bill Number.');
         return;
       }
-      draft.productName = trimmed;
+      draft.subCategory = billSubCategory;
+      draft.billNumber = trimmedBill;
+    } else if (category === 'Product') {
+      if (!productCategory) {
+        setFormError('Please select a Product Category.');
+        return;
+      }
+      draft.productCategory = productCategory;
+      const trimmedName = productName.trim();
+      if (trimmedName) {
+        draft.productName = trimmedName;
+      }
     } else if (category === 'Bank Services') {
       draft.subCategory = bankSubCategory;
       if (bankSubCategory === 'AEPS') {
@@ -235,6 +277,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
           return;
         }
         draft.aepsType = aepsType;
+        draft.principalAmount = Math.round(parsedAmount * 100) / 100;
         draft.extraCharge = aepsExtraCharge;
         if (aepsType === 'Deposit') {
           draft.amount = Math.round((parsedAmount + aepsExtraCharge) * 100) / 100;
@@ -245,6 +288,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
             return;
           }
           draft.moneyTransferIncluded = moneyTransferIncluded;
+          if (moneyTransferIncluded === true) {
+            shouldRedirectToMoneyTransfer = true;
+          }
         }
       } else if (bankSubCategory === 'New Account Opening') {
         if (!bankName) {
@@ -263,6 +309,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
           return;
         }
         draft.transferType = transferType;
+        draft.principalAmount = Math.round(parsedAmount * 100) / 100;
+        draft.extraCharge = aepsExtraCharge;
+        draft.amount = Math.round((parsedAmount + aepsExtraCharge) * 100) / 100;
       }
     }
 
@@ -274,6 +323,14 @@ export const CounterView: React.FC<CounterViewProps> = ({
 
     onAddToCart(item);
     resetFormFields();
+
+    if (shouldRedirectToMoneyTransfer) {
+      setCategory('Bank Services');
+      setBankSubCategory('Money Transfer');
+      setMtRedirectNotice(
+        `AEPS Withdrawal (${formatINR(draft.amount)}) added! Now enter Money Transfer details to calculate Withdrawal − Money Transferred & combined charges.`
+      );
+    }
   };
 
   const { netBalance: cartNetBalance } = calculateCartSettlement(cart);
@@ -498,36 +555,87 @@ export const CounterView: React.FC<CounterViewProps> = ({
               )}
 
               {category === 'Bill' && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                    Bill Sub-Category
-                  </label>
-                  <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-bold text-sm shadow-sm">
-                    <Zap className="w-4 h-4" />
-                    LightBill (Selected)
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                      Bill Sub-Category
+                    </label>
+                    <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-bold text-sm shadow-sm">
+                      <Zap className="w-4 h-4" />
+                      LightBill (Selected)
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="bill-number-input"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      Bill Number / Consumer No. <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="bill-number-input"
+                      type="text"
+                      value={billNumber}
+                      onChange={(e) => {
+                        setBillNumber(e.target.value);
+                        setFormError('');
+                      }}
+                      placeholder="Enter Bill / Consumer Number"
+                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-base font-bold tracking-wide text-slate-900"
+                    />
                   </div>
                 </div>
               )}
 
               {category === 'Product' && (
-                <div>
-                  <label
-                    htmlFor="product-name-input"
-                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2"
-                  >
-                    Product Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="product-name-input"
-                    type="text"
-                    value={productName}
-                    onChange={(e) => {
-                      setProductName(e.target.value);
-                      setFormError('');
-                    }}
-                    placeholder="e.g., Tempered Glass, USB-C Cable, Earphones..."
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-slate-900 font-medium"
-                  />
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                      Product Category <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {PRODUCT_CATEGORIES.map((pCat) => {
+                        const active = productCategory === pCat;
+                        return (
+                          <button
+                            key={pCat}
+                            type="button"
+                            onClick={() => {
+                              setProductCategory(pCat);
+                              setFormError('');
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                              active
+                                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {pCat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="product-name-input"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      Product Name / Model{' '}
+                      <span className="font-normal text-slate-400">(Optional)</span>
+                    </label>
+                    <input
+                      id="product-name-input"
+                      type="text"
+                      value={productName}
+                      onChange={(e) => {
+                        setProductName(e.target.value);
+                        setFormError('');
+                      }}
+                      placeholder="e.g., Boat 141, 65W Adapter, Type-C 1.5m..."
+                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-slate-900 font-medium"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -551,8 +659,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
                               setBankName(null);
                               setAtmCard(null);
                               setTransferType(null);
+                              setMtRedirectNotice('');
                               setProfitManuallyEdited(false);
-                              if (sub === 'AEPS') {
+                              if (sub === 'AEPS' || sub === 'Money Transfer') {
                                 const num = parseFloat(amountInput);
                                 const charge =
                                   Number.isFinite(num) && num > 0
@@ -658,6 +767,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setBankName(b);
+                                  if (atmCard) {
+                                    setAmountInput(String(NEW_ACCOUNT_FEES[b][atmCard]));
+                                  }
                                   setFormError('');
                                 }}
                                 className={`py-3 px-4 rounded-xl border-2 font-bold text-sm transition-all min-h-[46px] ${
@@ -680,12 +792,16 @@ export const CounterView: React.FC<CounterViewProps> = ({
                         <div className="grid grid-cols-2 gap-2.5">
                           {(['With ATM', 'Without ATM'] as AtmOption[]).map((opt) => {
                             const active = atmCard === opt;
+                            const feePreview = bankName ? NEW_ACCOUNT_FEES[bankName][opt] : null;
                             return (
                               <button
                                 key={opt}
                                 type="button"
                                 onClick={() => {
                                   setAtmCard(opt);
+                                  if (bankName) {
+                                    setAmountInput(String(NEW_ACCOUNT_FEES[bankName][opt]));
+                                  }
                                   setFormError('');
                                 }}
                                 className={`py-3 px-4 rounded-xl border-2 font-bold text-sm transition-all min-h-[46px] flex items-center justify-center gap-1.5 ${
@@ -695,7 +811,10 @@ export const CounterView: React.FC<CounterViewProps> = ({
                                 }`}
                               >
                                 <CreditCard className="w-4 h-4" />
-                                {opt}
+                                <span>
+                                  {opt}
+                                  {feePreview !== null ? ` (₹${feePreview})` : ''}
+                                </span>
                               </button>
                             );
                           })}
@@ -705,33 +824,40 @@ export const CounterView: React.FC<CounterViewProps> = ({
                   )}
 
                   {bankSubCategory === 'Money Transfer' && (
-                    <div className="pt-1">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                        Customer Type <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {(['New Registration', 'Already Registered'] as TransferType[]).map(
-                          (type) => {
-                            const active = transferType === type;
-                            return (
-                              <button
-                                key={type}
-                                type="button"
-                                onClick={() => {
-                                  setTransferType(type);
-                                  setFormError('');
-                                }}
-                                className={`py-3 px-3 rounded-xl border-2 font-bold text-xs sm:text-sm transition-all min-h-[46px] ${
-                                  active
-                                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                                    : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
-                                }`}
-                              >
-                                {type}
-                              </button>
-                            );
-                          }
-                        )}
+                    <div className="space-y-3 pt-1">
+                      {mtRedirectNotice && (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold animate-pop">
+                          {mtRedirectNotice}
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                          Customer Type <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {(['New Registration', 'Already Registered'] as TransferType[]).map(
+                            (type) => {
+                              const active = transferType === type;
+                              return (
+                                <button
+                                  key={type}
+                                  type="button"
+                                  onClick={() => {
+                                    setTransferType(type);
+                                    setFormError('');
+                                  }}
+                                  className={`py-3 px-3 rounded-xl border-2 font-bold text-xs sm:text-sm transition-all min-h-[46px] ${
+                                    active
+                                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
+                                  }`}
+                                >
+                                  {type}
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}
@@ -763,7 +889,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       const val = e.target.value;
                       setAmountInput(val);
                       setFormError('');
-                      if (isAepsActive && !profitManuallyEdited) {
+                      if (hasSlabCharge && !profitManuallyEdited) {
                         const num = parseFloat(val);
                         const charge =
                           Number.isFinite(num) && num > 0 ? calculateAepsExtraCharge(num) : 0;
@@ -783,7 +909,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 >
                   Profit / Commission (₹){' '}
                   <span className="font-normal text-slate-400">
-                    {isAepsActive ? '(Auto AEPS charge)' : '(Optional)'}
+                    {hasSlabCharge ? '(Auto ₹10/₹1k charge)' : '(Optional)'}
                   </span>
                 </label>
                 <div className="relative">
@@ -810,15 +936,17 @@ export const CounterView: React.FC<CounterViewProps> = ({
               </div>
             </div>
 
-            {isAepsActive && (
+            {hasSlabCharge && (
               <div className="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs space-y-1 animate-pop">
                 <div className="flex items-center justify-between font-bold text-indigo-900">
-                  <span>AEPS Extra Charge (₹10 per ₹1,000 slab)</span>
+                  <span>
+                    {isMoneyTransferActive ? 'Money Transfer' : 'AEPS'} Charge (₹10 per ₹1,000 slab)
+                  </span>
                   <span className="text-sm font-extrabold text-indigo-700">
                     +{formatINR(aepsExtraCharge)}
                   </span>
                 </div>
-                {aepsExtraCharge > 0 && aepsType === 'Withdrawal' && (
+                {aepsExtraCharge > 0 && isAepsActive && aepsType === 'Withdrawal' && (
                   <p className="text-emerald-800 font-semibold">
                     Withdrawal {formatINR(parsedAmountPreview)} must be returned to customer (Net
                     cash return after {formatINR(aepsExtraCharge)} charge:{' '}
@@ -828,7 +956,40 @@ export const CounterView: React.FC<CounterViewProps> = ({
                     )
                   </p>
                 )}
-                {aepsExtraCharge > 0 && aepsType === 'Deposit' && (
+                {aepsExtraCharge > 0 && isAepsActive && aepsType === 'Deposit' && (
+                  <p className="text-indigo-800 font-semibold">
+                    Customer pays {formatINR(parsedAmountPreview)} + {formatINR(aepsExtraCharge)}{' '}
+                    charge ={' '}
+                    <span className="font-extrabold">
+                      {formatINR(parsedAmountPreview + aepsExtraCharge)}
+                    </span>
+                  </p>
+                )}
+                {isMoneyTransferActive && unpairedWithdrawal && (
+                  <p className="text-amber-900 font-semibold">
+                    Linked to AEPS Withdrawal ({formatINR(unpairedWithdrawal.amount)}): Withdrawal −
+                    Transfer ={' '}
+                    <span className="font-extrabold">
+                      {formatINR(
+                        unpairedWithdrawal.amount -
+                          (Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
+                            ? parsedAmountPreview
+                            : 0)
+                      )}
+                    </span>{' '}
+                    • Combined charge:{' '}
+                    <span className="font-extrabold">
+                      {formatINR(
+                        Math.max(
+                          calculateAepsExtraCharge(unpairedWithdrawal.amount),
+                          aepsExtraCharge
+                        )
+                      )}
+                    </span>{' '}
+                    (common if equal, higher if different)
+                  </p>
+                )}
+                {aepsExtraCharge > 0 && isMoneyTransferActive && !unpairedWithdrawal && (
                   <p className="text-indigo-800 font-semibold">
                     Customer pays {formatINR(parsedAmountPreview)} + {formatINR(aepsExtraCharge)}{' '}
                     charge ={' '}

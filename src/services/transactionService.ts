@@ -2,11 +2,16 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   CartItem,
   PaymentMode,
+  ProductCategory,
   ServiceCategory,
   TransactionItemRecord,
   TransactionRecord,
 } from '../types/pos';
-import { generateUuid } from '../utils/formatters';
+import {
+  buildItemDetailsLabel,
+  calculateAepsExtraCharge,
+  generateUuid,
+} from '../utils/formatters';
 
 const LOCAL_STORAGE_KEY = 'smartshop_pos_transactions_v1';
 
@@ -47,17 +52,24 @@ interface SupabaseItemRow {
 function mapSupabaseRow(row: SupabaseTransactionRow): TransactionRecord {
   const items: TransactionItemRecord[] = (row.transaction_items ?? []).map((item) => {
     const isSimOrRecharge = item.category === 'Recharge' || item.category === 'New SIM';
+    const isProduct = item.category === 'Product';
+    const isBill = item.category === 'Bill';
     return {
       id: item.id,
       transactionId: item.transaction_id,
       createdAt: item.created_at,
       category: item.category,
-      subCategory: isSimOrRecharge ? undefined : (item.sub_category ?? undefined),
+      subCategory:
+        isSimOrRecharge || isProduct ? undefined : (item.sub_category ?? undefined),
       mobileNumber: isSimOrRecharge ? (item.sub_category ?? undefined) : undefined,
+      billNumber: isBill ? (item.product_name ?? undefined) : undefined,
+      productCategory: isProduct
+        ? ((item.sub_category as ProductCategory) ?? undefined)
+        : undefined,
       operator: (item.operator as TransactionItemRecord['operator']) ?? undefined,
       oldOperator: (item.old_operator as TransactionItemRecord['oldOperator']) ?? undefined,
       newOperator: (item.new_operator as TransactionItemRecord['newOperator']) ?? undefined,
-      productName: item.product_name ?? undefined,
+      productName: isBill ? undefined : (item.product_name ?? undefined),
       bankName: (item.bank_name as TransactionItemRecord['bankName']) ?? undefined,
       aepsType: (item.aeps_type as TransactionItemRecord['aepsType']) ?? undefined,
       moneyTransferIncluded: item.money_transfer_included ?? undefined,
@@ -111,28 +123,108 @@ export function isAepsWithdrawalItem(item: Pick<CartItem, 'category' | 'subCateg
   );
 }
 
+export function isMoneyTransferItem(item: Pick<CartItem, 'category' | 'subCategory'>): boolean {
+  return item.category === 'Bank Services' && item.subCategory === 'Money Transfer';
+}
+
 /**
- * Computes net balance & cash-to-return across a mixed cart (supporting AEPS Withdrawal payouts).
+ * Reconciles paired AEPS Withdrawal (MT: Yes) + Money Transfer items in a cart:
+ * - If withdrawal & transfer amounts have the same charge slab, only one common charge applies.
+ * - If they differ, only the higher charge applies across the pair.
+ */
+export function normalizeCartItems(cartItems: CartItem[]): CartItem[] {
+  const cloned = cartItems.map((item) => {
+    if (isAepsWithdrawalItem(item)) {
+      const baseCharge = calculateAepsExtraCharge(item.principalAmount ?? item.amount);
+      const next: CartItem = {
+        ...item,
+        principalAmount: item.principalAmount ?? item.amount,
+        extraCharge: baseCharge,
+        profit: baseCharge,
+      };
+      next.detailsLabel = buildItemDetailsLabel(next);
+      return next;
+    }
+    if (isMoneyTransferItem(item)) {
+      const principal =
+        item.principalAmount ?? Math.max(0, item.amount - (item.extraCharge ?? 0));
+      const baseCharge = calculateAepsExtraCharge(principal);
+      const next: CartItem = {
+        ...item,
+        principalAmount: principal,
+        amount: Math.round((principal + baseCharge) * 100) / 100,
+        extraCharge: baseCharge,
+        profit: baseCharge,
+      };
+      next.detailsLabel = buildItemDetailsLabel(next);
+      return next;
+    }
+    return { ...item };
+  });
+
+  const usedTransferIndices = new Set<number>();
+
+  for (let i = 0; i < cloned.length; i++) {
+    const w = cloned[i];
+    if (!isAepsWithdrawalItem(w) || !w.moneyTransferIncluded) continue;
+
+    const tIdx = cloned.findIndex(
+      (candidate, idx) => !usedTransferIndices.has(idx) && isMoneyTransferItem(candidate)
+    );
+    if (tIdx === -1) continue;
+
+    usedTransferIndices.add(tIdx);
+    const t = cloned[tIdx];
+
+    const wCharge = w.extraCharge ?? 0;
+    const tCharge = t.extraCharge ?? 0;
+    const tPrincipal = t.principalAmount ?? t.amount;
+
+    if (wCharge <= tCharge) {
+      // Equal or Money Transfer has higher charge: waive Withdrawal charge, keep Transfer charge
+      w.extraCharge = 0;
+      w.profit = 0;
+      w.detailsLabel = `${buildItemDetailsLabel(w)} (Common/Higher MT Charge)`;
+    } else {
+      // Withdrawal has higher charge: keep Withdrawal charge, waive Transfer charge
+      t.extraCharge = 0;
+      t.profit = 0;
+      t.amount = Math.round(tPrincipal * 100) / 100;
+      t.detailsLabel = `${buildItemDetailsLabel(t)} (Covered by Withdrawal Charge)`;
+    }
+  }
+
+  return cloned;
+}
+
+/**
+ * Computes net balance & cash-to-return across a mixed cart (supporting AEPS Withdrawal payouts
+ * and Withdrawal - Money Transfer settlement).
  * Positive netBalance = customer owes shopkeeper; Negative netBalance = shopkeeper must return cash to customer.
  */
 export function calculateCartSettlement(cartItems: CartItem[]) {
-  const totalAmount = cartItems.reduce((sum, item) => sum + item.amount, 0);
-  const onlineTotal = cartItems
+  const normalized = normalizeCartItems(cartItems);
+  const totalAmount = normalized.reduce((sum, item) => sum + item.amount, 0);
+  const onlineTotal = normalized
     .filter((i) => i.paymentMode === 'Online')
     .reduce((sum, i) => sum + i.amount, 0);
-  const offlineTotal = cartItems
+  const offlineTotal = normalized
     .filter((i) => i.paymentMode === 'Offline')
     .reduce((sum, i) => sum + i.amount, 0);
-  const totalProfit = cartItems.reduce((sum, item) => sum + item.profit, 0);
+  const totalProfit = normalized.reduce((sum, item) => sum + item.profit, 0);
 
   let withdrawalReturnTotal = 0;
+  let moneyTransferPrincipalTotal = 0;
   let payableTotal = 0;
 
-  for (const item of cartItems) {
+  for (const item of normalized) {
     if (isAepsWithdrawalItem(item)) {
       withdrawalReturnTotal += item.amount;
       payableTotal += item.extraCharge ?? 0;
     } else {
+      if (isMoneyTransferItem(item)) {
+        moneyTransferPrincipalTotal += item.principalAmount ?? Math.max(0, item.amount - (item.extraCharge ?? 0));
+      }
       payableTotal += item.amount;
     }
   }
@@ -145,6 +237,7 @@ export function calculateCartSettlement(cartItems: CartItem[]) {
     offlineTotal,
     totalProfit,
     withdrawalReturnTotal,
+    moneyTransferPrincipalTotal,
     payableTotal,
     netBalance,
   };
@@ -156,9 +249,10 @@ export function buildTransactionFromCart(
 ): TransactionRecord {
   const nowIso = new Date().toISOString();
   const txId = generateUuid();
+  const normalizedCart = normalizeCartItems(cartItems);
 
   const { totalAmount, onlineTotal, offlineTotal, totalProfit, netBalance } =
-    calculateCartSettlement(cartItems);
+    calculateCartSettlement(normalizedCart);
   const amountReturned = Math.max(0, Math.round((customerGiven - netBalance) * 100) / 100);
 
   let paymentSummary: 'Online' | 'Offline' | 'Mixed' = 'Offline';
@@ -168,7 +262,7 @@ export function buildTransactionFromCart(
     paymentSummary = 'Online';
   }
 
-  const items: TransactionItemRecord[] = cartItems.map((item) => ({
+  const items: TransactionItemRecord[] = normalizedCart.map((item) => ({
     ...item,
     id: generateUuid(),
     transactionId: txId,
@@ -268,11 +362,15 @@ export async function createTransaction(
     transaction_id: newTx.id,
     created_at: item.createdAt,
     category: item.category,
-    sub_category: item.subCategory ?? item.mobileNumber ?? null,
+    sub_category:
+      item.subCategory ?? item.productCategory ?? item.mobileNumber ?? null,
     operator: item.operator ?? null,
     old_operator: item.oldOperator ?? null,
     new_operator: item.newOperator ?? null,
-    product_name: item.productName ?? null,
+    product_name:
+      item.category === 'Bill'
+        ? (item.billNumber ?? null)
+        : (item.productName ?? null),
     bank_name: item.bankName ?? null,
     aeps_type: item.aepsType ?? null,
     money_transfer_included:

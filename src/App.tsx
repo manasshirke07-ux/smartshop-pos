@@ -12,6 +12,7 @@ import {
   createTransaction,
   deleteTransactionById,
   fetchTransactions,
+  normalizeCartItems,
   seedDemoTransactions,
   subscribeToRealtimeTransactions,
 } from './services/transactionService';
@@ -127,12 +128,12 @@ export function App() {
   }, [transactions]);
 
   const handleAddToCart = (item: CartItem) => {
-    setCart((prev) => [...prev, item]);
+    setCart((prev) => normalizeCartItems([...prev, item]));
     showToast('info', 'Added to Bill', `${item.detailsLabel} — ${formatINR(item.amount)}`);
   };
 
   const handleRemoveFromCart = (itemId: string) => {
-    setCart((prev) => prev.filter((i) => i.id !== itemId));
+    setCart((prev) => normalizeCartItems(prev.filter((i) => i.id !== itemId)));
   };
 
   const handleClearCart = () => {
@@ -205,7 +206,11 @@ export function App() {
   if (!isUnlocked) {
     return (
       <>
-        <PinLockScreen expectedPin="2004" onUnlock={() => setIsUnlocked(true)} />
+        <PinLockScreen
+          expectedUsername="9595122726"
+          expectedPin="2004"
+          onUnlock={() => setIsUnlocked(true)}
+        />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );

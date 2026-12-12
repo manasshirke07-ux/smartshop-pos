@@ -17,6 +17,33 @@ export type BankName = 'Airtel' | 'Fino';
 export type AtmOption = 'With ATM' | 'Without ATM';
 export type TransferType = 'New Registration' | 'Already Registered';
 
+export const PRODUCT_CATEGORIES = [
+  'Earbuds',
+  'Weired Headphones',
+  'Neckband',
+  'Watch',
+  'Charger',
+  'USB Cable',
+  'Light',
+  'Aggarbatti',
+  'Massager',
+  'Powerbank',
+  'Other',
+] as const;
+
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+export const NEW_ACCOUNT_FEES: Record<BankName, Record<AtmOption, number>> = {
+  Airtel: {
+    'With ATM': 750,
+    'Without ATM': 350,
+  },
+  Fino: {
+    'With ATM': 700,
+    'Without ATM': 300,
+  },
+};
+
 export interface CartItem {
   id: string;
   category: ServiceCategory;
@@ -25,12 +52,15 @@ export interface CartItem {
   oldOperator?: Operator;
   newOperator?: Operator;
   mobileNumber?: string;
+  billNumber?: string;
+  productCategory?: ProductCategory;
   productName?: string;
   bankName?: BankName;
   aepsType?: AepsType;
   moneyTransferIncluded?: boolean;
   atmCard?: AtmOption;
   transferType?: TransferType;
+  principalAmount?: number;
   detailsLabel: string;
   amount: number;
   extraCharge?: number;

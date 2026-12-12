@@ -105,10 +105,17 @@ export function buildItemDetailsLabel(draft: Omit<CartItem, 'id' | 'detailsLabel
       return `${draft.operator ?? ''} Simax`.trim();
     case 'Port SIM Card':
       return `Port: ${draft.oldOperator ?? '?'} → ${draft.newOperator ?? '?'}`;
-    case 'Bill':
-      return draft.subCategory || 'LightBill';
-    case 'Product':
-      return draft.productName?.trim() || 'Product';
+    case 'Bill': {
+      const base = draft.subCategory || 'LightBill';
+      return draft.billNumber?.trim() ? `${base} • ${draft.billNumber.trim()}` : base;
+    }
+    case 'Product': {
+      const cat = draft.productCategory?.trim();
+      const name = draft.productName?.trim();
+      if (cat && name) return `${cat} — ${name}`;
+      if (cat) return cat;
+      return name || 'Product';
+    }
     case 'Bank Services': {
       if (draft.subCategory === 'AEPS') {
         const chargeNote =
@@ -123,7 +130,9 @@ export function buildItemDetailsLabel(draft: Omit<CartItem, 'id' | 'detailsLabel
         return `New A/C: ${draft.bankName ?? ''} (${draft.atmCard ?? ''})`.trim();
       }
       if (draft.subCategory === 'Money Transfer') {
-        return `Money Transfer (${draft.transferType ?? ''})`.trim();
+        const chargeNote =
+          draft.extraCharge && draft.extraCharge > 0 ? ` (+₹${draft.extraCharge} charge)` : '';
+        return `Money Transfer (${draft.transferType ?? ''})${chargeNote}`.trim();
       }
       return 'Bank Services';
     }

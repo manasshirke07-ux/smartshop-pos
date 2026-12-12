@@ -6,18 +6,18 @@ A production-ready, responsive **Shop Management & Point of Sale (POS)** web app
 
 ## Key Features
 
-- **Passcode Lock Screen (`2004`):** Supports both touch taps (Android) and physical keyboard entry (Laptop), shake animation on invalid PIN, and a one-tap **Lock App** button.
+- **Login Screen (`9595122726` / `2004`):** Username & 4-digit passcode login supporting both touch taps (Android) and physical keyboard entry (Laptop), shake animation on invalid credentials, and a one-tap **Lock App** button.
 - **7 Dynamic Multi-Service Counter Flows:**
   1. **Recharge** (`Airtel`, `JIO`, `VI`, `BSNL`)
   2. **New SIM** (`Airtel`, `JIO`, `VI`, `BSNL`)
   3. **Simax** (`Airtel`, `JIO`, `VI`, `BSNL`)
   4. **Port SIM Card** (Old SIM vs. New SIM with duplicate-operator prevention)
-  5. **Bill** (`LightBill` pre-selected)
-  6. **Product** (Custom required Product Name)
+  5. **Bill** (`LightBill` + required Bill Number)
+  6. **Product** (11 categories: `Earbuds`, `Weired Headphones`, `Neckband`, `Watch`, `Charger`, `USB Cable`, `Light`, `Aggarbatti`, `Massager`, `Powerbank`, `Other`)
   7. **Bank Services**:
-     - **AEPS** (`Deposit` / `Withdrawal` + required `Money Transfer?` Yes/No toggle)
-     - **New Account Opening** (`Airtel` / `Fino` + `With ATM` / `Without ATM`)
-     - **Money Transfer** (`New Registration` / `Already Registered`)
+     - **AEPS** (`Deposit` / `Withdrawal` + required `Money Transfer?` Yes/No toggle — auto-redirects to Money Transfer when `Yes`, calculates Withdrawal − Money Transferred, and applies the common/higher ₹10-per-₹1,000 charge)
+     - **New Account Opening** (Auto-fills ₹750 / ₹350 for Airtel and ₹700 / ₹300 for Fino)
+     - **Money Transfer** (`New Registration` / `Already Registered` with ₹10 per ₹1,000 charge)
 - **Multi-Item Customer Cart & Change Calculator:** Combine multiple services into one bill, track `Online` vs. `Offline (Cash)` totals, enter Customer Given amount with `+₹100`, `+₹200`, `+₹500`, and `Exact Amount` chips, view **Amount to Return** or **Remaining Due**, and complete transactions with exact IST timestamps (`DD/MM/YYYY, hh:mm:ss AM/PM`).
 - **History, Filtering & CSV Export:** Quick date presets (`Today`, `Yesterday`, `Last 7 Days`, `This Month`, `Custom Range`, `All Time`), Category / Sub-Category / Payment Mode filters, live search, sorting, live recalculated totals, receipt viewer modal, delete confirmation, and Excel-compatible CSV export.
 - **Analytics Dashboard (Recharts):** Daily KPI cards, toggleable Daily/Weekly/Monthly Bar & Line trend charts, Category-wise Donut chart, Online vs. Offline split, and Operator & Bank Service horizontal performance bars.

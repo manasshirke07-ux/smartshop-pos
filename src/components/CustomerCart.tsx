@@ -42,6 +42,7 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
     offlineTotal,
     totalProfit,
     withdrawalReturnTotal,
+    moneyTransferPrincipalTotal,
     payableTotal,
     netBalance,
   } = calculateCartSettlement(cart);
@@ -207,6 +208,15 @@ export const CustomerCart: React.FC<CustomerCartProps> = ({
                   −{formatINR(withdrawalReturnTotal)}
                 </span>
               </div>
+              {moneyTransferPrincipalTotal > 0 && (
+                <div className="flex items-center justify-between text-xs text-amber-300">
+                  <span>Withdrawal − Money Transferred</span>
+                  <span className="font-bold">
+                    {formatINR(withdrawalReturnTotal)} − {formatINR(moneyTransferPrincipalTotal)} ={' '}
+                    {formatINR(withdrawalReturnTotal - moneyTransferPrincipalTotal)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-xs text-slate-300">
                 <span>Charges &amp; Other Services</span>
                 <span className="font-bold text-white">+{formatINR(payableTotal)}</span>
